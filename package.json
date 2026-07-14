@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.ts",
     "dev": "node --env-file-if-exists=.env --watch src/index.ts",
+    "mock": "node mock/upstream.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
