@@ -41,18 +41,24 @@ export async function proxy(c: Context) {
     }
   }
 
-  const res = await fetch(config.upstream + url.pathname + url.search, {
-    method: c.req.method,
-    headers,
-    body,
-    signal: c.req.raw.signal,
-  })
+  let res: Response
+  try {
+    res = await fetch(config.upstream + url.pathname + url.search, {
+      method: c.req.method,
+      headers,
+      body,
+      signal: c.req.raw.signal,
+    })
+  } catch (err) {
+    if (c.req.raw.signal.aborted) throw err
+    console.error('upstream fetch failed:', (err as Error).message)
+    return c.json({ error: { message: 'upstream unreachable', type: 'proxy_error' } }, 502)
+  }
 
   const out = new Headers(res.headers)
   for (const h of DROP_RES) out.delete(h)
 
   const log = (usage: Usage | null) => {
-    console.log('usage', model, usage)
     // listing models etc isn't interesting
     if (c.req.method === 'GET') return
     const price = model ? findPrice(prices, model) : null

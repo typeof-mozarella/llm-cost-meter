@@ -18,7 +18,6 @@ export function usageTap(done: (u: Usage | null) => void) {
     } catch {
       return
     }
-    console.log('evt', JSON.stringify(evt.choices?.[0]?.delta))
     if (evt.usage) usage = readUsage(evt.usage)
   })
   return new TransformStream<Uint8Array, Uint8Array>({
