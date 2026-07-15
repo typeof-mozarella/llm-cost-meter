@@ -1,11 +1,13 @@
 // Fake OpenAI-compatible upstream for local testing. No deps, just node:http.
 //   node mock/upstream.ts            (listens on :4010)
 // models: mock-small, mock-large, mock-slow (slow stream), mock-error (always 500)
+// MOCK_CHOP=1 splits stream writes at random byte offsets, like a bad network would
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010)
 const MODELS = ['mock-small', 'mock-large', 'mock-slow', 'mock-error']
+const CHOP = process.env.MOCK_CHOP === '1'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 // close enough to a tokenizer for testing
@@ -18,6 +20,17 @@ async function readJson(req: IncomingMessage): Promise<any> {
     return JSON.parse(raw || '{}')
   } catch {
     return null
+  }
+}
+
+async function write(res: ServerResponse, s: string) {
+  if (!CHOP) return void res.write(s)
+  const buf = Buffer.from(s)
+  for (let at = 0; at < buf.length; ) {
+    const n = 1 + Math.floor(Math.random() * 40)
+    res.write(buf.subarray(at, at + n))
+    at += n
+    await sleep(1)
   }
 }
 
@@ -69,17 +82,18 @@ async function chat(req: IncomingMessage, res: ServerResponse) {
     `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
 
   const delay = model === 'mock-slow' ? 250 : 15
-  res.write(chunk({ role: 'assistant', content: '' }))
+  await write(res, chunk({ role: 'assistant', content: '' }))
   for (const word of text.split(/(?<= )/)) {
     await sleep(delay)
-    res.write(chunk({ content: word }))
+    await write(res, chunk({ content: word }))
   }
-  res.write(chunk({}, 'stop'))
+  await write(res, chunk({}, 'stop'))
   // like the real thing: usage only arrives if you ask for it
   if (body.stream_options?.include_usage) {
-    res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage })}\n\n`)
+    await write(res, `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage })}\n\n`)
   }
-  res.end('data: [DONE]\n\n')
+  await write(res, 'data: [DONE]\n\n')
+  res.end()
 }
 
 async function embeddings(req: IncomingMessage, res: ServerResponse) {

@@ -1,3 +1,5 @@
+import { sseDataParser } from './sse.ts'
+
 export type Usage = { prompt: number; completion: number }
 
 export function readUsage(u: any): Usage | null {
@@ -7,19 +9,25 @@ export function readUsage(u: any): Usage | null {
 
 // passes bytes through untouched, peeks at the sse events on the way
 export function usageTap(done: (u: Usage | null) => void) {
-  const dec = new TextDecoder()
   let usage: Usage | null = null
+  const parser = sseDataParser((data) => {
+    if (data === '[DONE]') return
+    let evt: any
+    try {
+      evt = JSON.parse(data)
+    } catch {
+      return
+    }
+    console.log('evt', JSON.stringify(evt.choices?.[0]?.delta))
+    if (evt.usage) usage = readUsage(evt.usage)
+  })
   return new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, ctrl) {
       ctrl.enqueue(chunk)
-      for (const line of dec.decode(chunk).split('\n')) {
-        if (!line.startsWith('data: ') || line === 'data: [DONE]') continue
-        const evt = JSON.parse(line.slice(6))
-        console.log('evt', JSON.stringify(evt.choices?.[0]?.delta))
-        if (evt.usage) usage = readUsage(evt.usage)
-      }
+      parser.push(chunk)
     },
     flush() {
+      parser.end()
       done(usage)
     },
   })
