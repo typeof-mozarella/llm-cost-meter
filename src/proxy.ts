@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import { config } from './config.ts'
-import { readUsage, usageTap } from './usage.ts'
+import { logRequest } from './db.ts'
+import { readUsage, usageTap, type Usage } from './usage.ts'
 
 // hop-by-hop + stuff fetch sets itself
 const DROP_REQ = ['host', 'connection', 'keep-alive', 'content-length', 'transfer-encoding', 'te', 'upgrade', 'accept-encoding']
@@ -8,19 +9,22 @@ const DROP_REQ = ['host', 'connection', 'keep-alive', 'content-length', 'transfe
 const DROP_RES = ['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive']
 
 export async function proxy(c: Context) {
+  const started = Date.now()
   const url = new URL(c.req.url)
   const headers = new Headers(c.req.raw.headers)
   for (const h of DROP_REQ) headers.delete(h)
   if (config.upstreamKey) headers.set('authorization', `Bearer ${config.upstreamKey}`)
 
   let body: string | undefined
-  let model = ''
+  let model: string | null = null
+  let stream = false
   if (!['GET', 'HEAD'].includes(c.req.method)) {
     body = await c.req.text()
     try {
       const json = JSON.parse(body)
-      model = json.model ?? ''
+      model = json.model ?? null
       if (json.stream) {
+        stream = true
         // otherwise there is no usage in the stream at all
         json.stream_options = { ...json.stream_options, include_usage: true }
         body = JSON.stringify(json)
@@ -40,19 +44,37 @@ export async function proxy(c: Context) {
   const out = new Headers(res.headers)
   for (const h of DROP_RES) out.delete(h)
 
+  const log = (usage: Usage | null) => {
+    console.log('usage', model, usage)
+    // listing models etc isn't interesting
+    if (c.req.method === 'GET') return
+    logRequest({
+      endpoint: url.pathname,
+      model,
+      status: res.status,
+      stream,
+      promptTokens: usage?.prompt ?? null,
+      completionTokens: usage?.completion ?? null,
+      latencyMs: Date.now() - started,
+    }).catch((err) => console.error('failed to log request', err.message))
+  }
+
   const type = res.headers.get('content-type') ?? ''
   if (type.includes('text/event-stream') && res.body) {
-    const stream = res.body.pipeThrough(usageTap((u) => console.log('usage', model, u)))
-    return new Response(stream, { status: res.status, headers: out })
+    const tapped = res.body.pipeThrough(usageTap(log))
+    return new Response(tapped, { status: res.status, headers: out })
   }
 
   if (type.includes('application/json')) {
     const text = await res.text()
+    let usage: Usage | null = null
     try {
-      console.log('usage', model, readUsage(JSON.parse(text).usage))
+      usage = readUsage(JSON.parse(text).usage)
     } catch {}
+    log(usage)
     return new Response(text, { status: res.status, headers: out })
   }
 
+  log(null)
   return new Response(res.body, { status: res.status, headers: out })
 }

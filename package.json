@@ -7,14 +7,17 @@
     "start": "node --env-file-if-exists=.env src/index.ts",
     "dev": "node --env-file-if-exists=.env --watch src/index.ts",
     "mock": "node mock/upstream.ts",
+    "migrate": "node --env-file-if-exists=.env src/cli/migrate.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@hono/node-server": "^2.0.6",
-    "hono": "^4.12.28"
+    "hono": "^4.12.28",
+    "pg": "^8.22.0"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
+    "@types/pg": "^8.20.0",
     "typescript": "^6.0.3"
   }
 }
