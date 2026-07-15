@@ -1,12 +1,19 @@
 import type { Context } from 'hono'
 import { config } from './config.ts'
 import { logRequest } from './db.ts'
+import { costOf, findPrice, loadPrices } from './pricing.ts'
 import { readUsage, usageTap, type Usage } from './usage.ts'
 
 // hop-by-hop + stuff fetch sets itself
 const DROP_REQ = ['host', 'connection', 'keep-alive', 'content-length', 'transfer-encoding', 'te', 'upgrade', 'accept-encoding']
 // fetch already decoded the body, so content-encoding/length would be lies
 const DROP_RES = ['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive']
+
+let prices = loadPrices(config.pricesFile)
+export function reloadPrices() {
+  prices = loadPrices(config.pricesFile)
+  console.log(`prices reloaded (${Object.keys(prices.models).length} models)`)
+}
 
 export async function proxy(c: Context) {
   const started = Date.now()
@@ -48,6 +55,8 @@ export async function proxy(c: Context) {
     console.log('usage', model, usage)
     // listing models etc isn't interesting
     if (c.req.method === 'GET') return
+    const price = model ? findPrice(prices, model) : null
+    if (model && !price) console.warn(`no price for ${model}`)
     logRequest({
       endpoint: url.pathname,
       model,
@@ -55,6 +64,7 @@ export async function proxy(c: Context) {
       stream,
       promptTokens: usage?.prompt ?? null,
       completionTokens: usage?.completion ?? null,
+      costUsd: costOf(price, usage),
       latencyMs: Date.now() - started,
     }).catch((err) => console.error('failed to log request', err.message))
   }

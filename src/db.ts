@@ -12,13 +12,14 @@ export type RequestRow = {
   stream: boolean
   promptTokens: number | null
   completionTokens: number | null
+  costUsd: number | null
   latencyMs: number
 }
 
 export async function logRequest(r: RequestRow) {
   await pool.query(
-    `insert into requests (endpoint, model, status, stream, prompt_tokens, completion_tokens, latency_ms)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
-    [r.endpoint, r.model, r.status, r.stream, r.promptTokens, r.completionTokens, r.latencyMs],
+    `insert into requests (endpoint, model, status, stream, prompt_tokens, completion_tokens, cost_usd, latency_ms)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [r.endpoint, r.model, r.status, r.stream, r.promptTokens, r.completionTokens, r.costUsd, r.latencyMs],
   )
 }

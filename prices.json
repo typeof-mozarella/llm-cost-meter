@@ -1,0 +1,15 @@
+{
+  "_note": "USD per 1M tokens. example numbers, copy the real ones from your provider",
+  "updated": "2026-07-15",
+  "models": {
+    "mock-small": { "input": 0.1, "output": 0.4 },
+    "mock-large": { "input": 2.5, "output": 10 },
+    "mock-slow": { "input": 0.1, "output": 0.4 },
+    "mock-embed": { "input": 0.02, "output": 0 },
+    "gpt-4o-mini": { "input": 0.15, "output": 0.6 },
+    "gpt-4.1": { "input": 2, "output": 8 },
+    "gpt-4.1-mini": { "input": 0.4, "output": 1.6 },
+    "text-embedding-3-small": { "input": 0.02, "output": 0 },
+    "local/": { "input": 0, "output": 0 }
+  }
+}
