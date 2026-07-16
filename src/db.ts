@@ -6,6 +6,8 @@ export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 5 }
 pool.on('error', (err) => console.error('pg pool error', err.message))
 
 export type RequestRow = {
+  keyId: number | null
+  project: string
   endpoint: string
   model: string | null
   status: number
@@ -18,8 +20,8 @@ export type RequestRow = {
 
 export async function logRequest(r: RequestRow) {
   await pool.query(
-    `insert into requests (endpoint, model, status, stream, prompt_tokens, completion_tokens, cost_usd, latency_ms)
-     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [r.endpoint, r.model, r.status, r.stream, r.promptTokens, r.completionTokens, r.costUsd, r.latencyMs],
+    `insert into requests (key_id, project, endpoint, model, status, stream, prompt_tokens, completion_tokens, cost_usd, latency_ms)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [r.keyId, r.project, r.endpoint, r.model, r.status, r.stream, r.promptTokens, r.completionTokens, r.costUsd, r.latencyMs],
   )
 }

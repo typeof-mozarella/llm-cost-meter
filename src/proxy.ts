@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import { config } from './config.ts'
 import { logRequest } from './db.ts'
+import { lookupKey } from './keys.ts'
 import { costOf, findPrice, loadPrices } from './pricing.ts'
 import { readUsage, usageTap, type Usage } from './usage.ts'
 
@@ -18,8 +19,17 @@ export function reloadPrices() {
 export async function proxy(c: Context) {
   const started = Date.now()
   const url = new URL(c.req.url)
+
+  const token = c.req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
+  const key = token ? await lookupKey(token) : null
+  if (!key && config.requireKey) {
+    return c.json({ error: { message: 'unknown api key', type: 'invalid_request_error', code: 'invalid_api_key' } }, 401)
+  }
+
   const headers = new Headers(c.req.raw.headers)
   for (const h of DROP_REQ) headers.delete(h)
+  // client's key is ours, never forward it
+  headers.delete('authorization')
   if (config.upstreamKey) headers.set('authorization', `Bearer ${config.upstreamKey}`)
 
   let body: string | undefined
@@ -64,6 +74,8 @@ export async function proxy(c: Context) {
     const price = model ? findPrice(prices, model) : null
     if (model && !price) console.warn(`no price for ${model}`)
     logRequest({
+      keyId: key?.id ?? null,
+      project: key?.project ?? 'anon',
       endpoint: url.pathname,
       model,
       status: res.status,
