@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import { config } from './config.ts'
 import { logRequest } from './db.ts'
 import { lookupKey } from './keys.ts'
+import { costTotal, requestsTotal, tokensTotal, upstreamErrors } from './metrics.ts'
 import { costOf, findPrice, loadPrices } from './pricing.ts'
 import { readUsage, usageTap, type Usage } from './usage.ts'
 
@@ -62,34 +63,46 @@ export async function proxy(c: Context) {
   } catch (err) {
     if (c.req.raw.signal.aborted) throw err
     console.error('upstream fetch failed:', (err as Error).message)
+    upstreamErrors.inc()
     return c.json({ error: { message: 'upstream unreachable', type: 'proxy_error' } }, 502)
   }
 
   const out = new Headers(res.headers)
   for (const h of DROP_RES) out.delete(h)
 
-  const log = (usage: Usage | null) => {
+  const record = (usage: Usage | null) => {
     // listing models etc isn't interesting
     if (c.req.method === 'GET') return
+    const project = key?.project ?? 'anon'
     const price = model ? findPrice(prices, model) : null
     if (model && !price) console.warn(`no price for ${model}`)
+    const cost = costOf(price, usage)
+
+    const labels = { project, model: model ?? '' }
+    requestsTotal.inc({ ...labels, status: String(res.status) })
+    if (usage) {
+      tokensTotal.inc({ ...labels, type: 'prompt' }, usage.prompt)
+      tokensTotal.inc({ ...labels, type: 'completion' }, usage.completion)
+    }
+    if (cost) costTotal.inc(labels, cost)
+
     logRequest({
       keyId: key?.id ?? null,
-      project: key?.project ?? 'anon',
+      project,
       endpoint: url.pathname,
       model,
       status: res.status,
       stream,
       promptTokens: usage?.prompt ?? null,
       completionTokens: usage?.completion ?? null,
-      costUsd: costOf(price, usage),
+      costUsd: cost,
       latencyMs: Date.now() - started,
     }).catch((err) => console.error('failed to log request', err.message))
   }
 
   const type = res.headers.get('content-type') ?? ''
   if (type.includes('text/event-stream') && res.body) {
-    const tapped = res.body.pipeThrough(usageTap(log))
+    const tapped = res.body.pipeThrough(usageTap(record))
     return new Response(tapped, { status: res.status, headers: out })
   }
 
@@ -99,10 +112,10 @@ export async function proxy(c: Context) {
     try {
       usage = readUsage(JSON.parse(text).usage)
     } catch {}
-    log(usage)
+    record(usage)
     return new Response(text, { status: res.status, headers: out })
   }
 
-  log(null)
+  record(null)
   return new Response(res.body, { status: res.status, headers: out })
 }
