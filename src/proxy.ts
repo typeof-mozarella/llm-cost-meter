@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import { config } from './config.ts'
 import { logRequest } from './db.ts'
 import { lookupKey } from './keys.ts'
-import { costTotal, requestsTotal, tokensTotal, upstreamErrors } from './metrics.ts'
+import { costTotal, requestDuration, requestsTotal, tokensTotal, upstreamErrors } from './metrics.ts'
 import { costOf, findPrice, loadPrices } from './pricing.ts'
 import { readUsage, usageTap, type Usage } from './usage.ts'
 
@@ -77,9 +77,11 @@ export async function proxy(c: Context) {
     const price = model ? findPrice(prices, model) : null
     if (model && !price) console.warn(`no price for ${model}`)
     const cost = costOf(price, usage)
+    const latencyMs = Date.now() - started
 
     const labels = { project, model: model ?? '' }
     requestsTotal.inc({ ...labels, status: String(res.status) })
+    requestDuration.observe({ model: model ?? '', stream: String(stream) }, latencyMs / 1000)
     if (usage) {
       tokensTotal.inc({ ...labels, type: 'prompt' }, usage.prompt)
       tokensTotal.inc({ ...labels, type: 'completion' }, usage.completion)
@@ -96,7 +98,7 @@ export async function proxy(c: Context) {
       promptTokens: usage?.prompt ?? null,
       completionTokens: usage?.completion ?? null,
       costUsd: cost,
-      latencyMs: Date.now() - started,
+      latencyMs,
     }).catch((err) => console.error('failed to log request', err.message))
   }
 
