@@ -120,6 +120,11 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === 'POST' && path === '/v1/chat/completions') return chat(req, res)
   if (req.method === 'POST' && path === '/v1/embeddings') return embeddings(req, res)
+  // stand-in for a slack/whatever webhook, point ALERT_WEBHOOK_URL here
+  if (req.method === 'POST' && path === '/hook') {
+    console.log('hook:', JSON.stringify(await readJson(req)))
+    return send(res, 200, { ok: true })
+  }
   send(res, 404, { error: { message: `no route ${req.method} ${path}` } })
 })
 

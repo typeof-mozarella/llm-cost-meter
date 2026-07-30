@@ -35,6 +35,20 @@ export function counter(name: string, help: string) {
   }
 }
 
+export function gauge(name: string, help: string) {
+  const series = new Map<string, Series>()
+  return {
+    set(labels: Labels, value: number) {
+      series.set(JSON.stringify(labels), { labels, value })
+    },
+    render() {
+      const lines = header(name, help, 'gauge')
+      for (const s of series.values()) lines.push(`${name}${fmtLabels(s.labels)} ${s.value}`)
+      return lines.join('\n')
+    },
+  }
+}
+
 export function histogram(name: string, help: string, buckets: number[]) {
   const series = new Map<string, { labels: Labels; counts: number[]; sum: number; count: number }>()
   return {
@@ -69,6 +83,8 @@ export const requestsTotal = counter('llm_proxy_requests_total', 'Proxied reques
 export const tokensTotal = counter('llm_proxy_tokens_total', 'Tokens reported by the upstream, type is prompt or completion.')
 export const costTotal = counter('llm_proxy_cost_usd_total', 'Cost in USD, priced from prices.json at request time.')
 export const upstreamErrors = counter('llm_proxy_upstream_errors_total', 'Upstream requests that failed without a response.')
+export const budgetRejections = counter('llm_proxy_budget_rejections_total', 'Requests refused with 429 because the key is over budget.')
+export const budgetUsed = gauge('llm_proxy_budget_used_ratio', 'Month to date spend / monthly budget, per key. Only keys with a budget.')
 // whole request incl. the full stream, llm calls are slow so the buckets go high
 export const requestDuration = histogram(
   'llm_proxy_request_duration_seconds',
@@ -76,7 +92,7 @@ export const requestDuration = histogram(
   [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120],
 )
 
-const all = [requestsTotal, tokensTotal, costTotal, upstreamErrors, requestDuration]
+const all = [requestsTotal, tokensTotal, costTotal, upstreamErrors, budgetRejections, budgetUsed, requestDuration]
 
 export function renderMetrics() {
   return all.map((m) => m.render()).join('\n') + '\n'

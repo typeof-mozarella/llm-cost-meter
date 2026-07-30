@@ -1,8 +1,9 @@
 import type { Context } from 'hono'
+import { checkAlerts, overBudget } from './budget.ts'
 import { config } from './config.ts'
 import { logRequest } from './db.ts'
 import { lookupKey } from './keys.ts'
-import { costTotal, requestDuration, requestsTotal, tokensTotal, upstreamErrors } from './metrics.ts'
+import { budgetRejections, costTotal, requestDuration, requestsTotal, tokensTotal, upstreamErrors } from './metrics.ts'
 import { costOf, findPrice, loadPrices } from './pricing.ts'
 import { readUsage, usageTap, type Usage } from './usage.ts'
 
@@ -25,6 +26,13 @@ export async function proxy(c: Context) {
   const key = token ? await lookupKey(token) : null
   if (!key && config.requireKey) {
     return c.json({ error: { message: 'unknown api key', type: 'invalid_request_error', code: 'invalid_api_key' } }, 401)
+  }
+  if (key && (await overBudget(key))) {
+    budgetRejections.inc({ project: key.project })
+    return c.json(
+      { error: { message: `monthly budget exceeded for key "${key.name}"`, type: 'budget_exceeded', code: 'budget_exceeded' } },
+      429,
+    )
   }
 
   const headers = new Headers(c.req.raw.headers)
@@ -99,7 +107,9 @@ export async function proxy(c: Context) {
       completionTokens: usage?.completion ?? null,
       costUsd: cost,
       latencyMs,
-    }).catch((err) => console.error('failed to log request', err.message))
+    })
+      .then(() => key && checkAlerts(key))
+      .catch((err) => console.error('failed to log request', err.message))
   }
 
   const type = res.headers.get('content-type') ?? ''
