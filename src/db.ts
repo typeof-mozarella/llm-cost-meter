@@ -1,6 +1,10 @@
 import pg from 'pg'
 import { config } from './config.ts'
 
+// numeric comes back as a string by default (no precision loss, sure). "10.5" >= "5.0000" is
+// false in js, which made budgets useless past $9.99. dollars with 8 decimals fit a double fine.
+pg.types.setTypeParser(pg.types.builtins.NUMERIC, parseFloat)
+
 export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 5 })
 
 pool.on('error', (err) => console.error('pg pool error', err.message))
