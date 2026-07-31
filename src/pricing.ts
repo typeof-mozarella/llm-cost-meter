@@ -13,11 +13,13 @@ export function loadPrices(file: string): PriceTable {
 
 export function findPrice(table: PriceTable, model: string): Price | null {
   if (table.models[model]) return table.models[model]
-  // dated snapshots (foo-2025-01-01) and prefixes like "local/"
-  for (const [name, price] of Object.entries(table.models)) {
-    if (model.startsWith(name)) return price
+  // dated snapshots (foo-2025-01-01) and prefixes like "local/". longest wins,
+  // otherwise "foo-mini-2025-01-01" gets the "foo" price
+  let best: string | null = null
+  for (const name of Object.keys(table.models)) {
+    if (model.startsWith(name) && (!best || name.length > best.length)) best = name
   }
-  return null
+  return best ? table.models[best] : null
 }
 
 export function costOf(price: Price | null, u: Usage | null): number | null {

@@ -9,7 +9,8 @@
     "mock": "node mock/upstream.ts",
     "migrate": "node --env-file-if-exists=.env src/cli/migrate.ts",
     "keys": "node --env-file-if-exists=.env src/cli/keys.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hono/node-server": "^2.0.6",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@types/node": "^24.13.3",
     "@types/pg": "^8.20.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.10"
   }
 }
