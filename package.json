@@ -2,6 +2,9 @@
   "name": "llm-cost-meter",
   "version": "0.0.1",
   "private": true,
+  "description": "OpenAI-compatible proxy that logs tokens and cost per project/key",
+  "license": "MIT",
+  "author": "typeof-mozarella",
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.ts",
