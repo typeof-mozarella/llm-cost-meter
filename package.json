@@ -9,6 +9,7 @@
     "mock": "node mock/upstream.ts",
     "migrate": "node --env-file-if-exists=.env src/cli/migrate.ts",
     "keys": "node --env-file-if-exists=.env src/cli/keys.ts",
+    "recalc": "node --env-file-if-exists=.env src/cli/recalc.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
