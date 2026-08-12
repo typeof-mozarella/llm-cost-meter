@@ -5,7 +5,7 @@ import { logRequest } from './db.ts'
 import { lookupKey } from './keys.ts'
 import { budgetRejections, costTotal, requestDuration, requestsTotal, tokensTotal, upstreamErrors } from './metrics.ts'
 import { costOf, findPrice, loadPrices } from './pricing.ts'
-import { readUsage, usageTap, type Usage } from './usage.ts'
+import { estimateTokens, readUsage, usageTap, type Usage } from './usage.ts'
 
 // hop-by-hop + stuff fetch sets itself
 const DROP_REQ = ['host', 'connection', 'keep-alive', 'content-length', 'transfer-encoding', 'te', 'upgrade', 'accept-encoding']
@@ -44,12 +44,14 @@ export async function proxy(c: Context) {
   let body: string | undefined
   let model: string | null = null
   let stream = false
+  let promptText = ''
   if (!['GET', 'HEAD'].includes(c.req.method)) {
     body = await c.req.text()
     try {
       const json = JSON.parse(body)
       model = json.model ?? null
       if (json.stream) {
+        promptText = JSON.stringify(json.messages ?? json.prompt ?? '')
         stream = true
         // otherwise there is no usage in the stream at all
         json.stream_options = { ...json.stream_options, include_usage: true }
@@ -78,9 +80,15 @@ export async function proxy(c: Context) {
   const out = new Headers(res.headers)
   for (const h of DROP_RES) out.delete(h)
 
-  const record = (usage: Usage | null) => {
+  const record = (usage: Usage | null, streamedText?: string) => {
     // listing models etc isn't interesting
     if (c.req.method === 'GET') return
+    // some local servers ignore include_usage. guess rather than log a free request
+    let estimated = false
+    if (!usage && stream && res.ok) {
+      usage = { prompt: estimateTokens(promptText), completion: estimateTokens(streamedText ?? '') }
+      estimated = true
+    }
     const project = key?.project ?? 'anon'
     const price = model ? findPrice(prices, model) : null
     if (model && !price) console.warn(`no price for ${model}`)
@@ -106,6 +114,7 @@ export async function proxy(c: Context) {
       promptTokens: usage?.prompt ?? null,
       completionTokens: usage?.completion ?? null,
       costUsd: cost,
+      estimated,
       latencyMs,
     })
       .then(() => key && checkAlerts(key))

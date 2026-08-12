@@ -2,12 +2,14 @@
 //   node mock/upstream.ts            (listens on :4010)
 // models: mock-small, mock-large, mock-slow (slow stream), mock-error (always 500)
 // MOCK_CHOP=1 splits stream writes at random byte offsets, like a bad network would
+// MOCK_NO_USAGE=1 ignores stream_options.include_usage, like some self-hosted servers
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010)
 const MODELS = ['mock-small', 'mock-large', 'mock-slow', 'mock-error']
 const CHOP = process.env.MOCK_CHOP === '1'
+const NO_USAGE = process.env.MOCK_NO_USAGE === '1'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 // close enough to a tokenizer for testing
@@ -89,7 +91,7 @@ async function chat(req: IncomingMessage, res: ServerResponse) {
   }
   await write(res, chunk({}, 'stop'))
   // like the real thing: usage only arrives if you ask for it
-  if (body.stream_options?.include_usage) {
+  if (body.stream_options?.include_usage && !NO_USAGE) {
     await write(res, `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage })}\n\n`)
   }
   await write(res, 'data: [DONE]\n\n')

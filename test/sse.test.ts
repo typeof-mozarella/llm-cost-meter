@@ -53,4 +53,11 @@ describe('usageTap', () => {
     expect(text).toBe(body)
     expect(usage).toEqual({ prompt: 7, completion: 3 })
   })
+
+  it('collects streamed text when there is no usage', async () => {
+    const body = 'data: {"choices":[{"delta":{"content":"hel"}}]}\n\ndata: {"choices":[{"delta":{"content":"lo"}}]}\n\n'
+    let got: [Usage | null, string] = [null, '']
+    await new Response(new Response(body).body!.pipeThrough(usageTap((u, t) => (got = [u, t])))).text()
+    expect(got).toEqual([null, 'hello'])
+  })
 })

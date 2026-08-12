@@ -13,6 +13,7 @@ Rough. Works for me, see TODO.
 - streaming (SSE) passes through untouched, usage is picked out of the stream on the way
   (the proxy asks the upstream for `stream_options.include_usage`)
 - every request goes to postgres: project, key, model, tokens, cost, latency
+- upstream sends no usage in a stream? tokens get estimated from text length, `estimated = true` in the db
 - api keys per project. clients get an `lcm_...` key, the real upstream key never leaves the proxy
 - monthly budget per key: 429 once it's spent, alert at a ratio and at 100%
 - `/metrics` in Prometheus text format (hand written, see `src/metrics.ts`)
@@ -51,6 +52,7 @@ For a real upstream set `UPSTREAM_URL` and `UPSTREAM_API_KEY` in `.env`. I devel
 `mock-error` (always 500), `mock-embed` for `/v1/embeddings`. Token counts are length/4, close enough.
 
 `MOCK_CHOP=1` cuts the stream at random byte offsets, which is how I found the sse parser bug.
+`MOCK_NO_USAGE=1` never sends usage in streams, to exercise the estimate.
 `POST /hook` just logs the body, handy as `ALERT_WEBHOOK_URL=http://localhost:4010/hook`.
 
 ## Prices
@@ -109,7 +111,7 @@ I poke by hand against the mock.
 ## TODO
 
 - [ ] client disconnects mid stream -> that request never gets logged
-- [ ] upstreams that don't send usage in streams -> tokens and cost end up null
+- [x] ~~upstreams that don't send usage in streams -> tokens and cost end up null~~ estimated now, badly
 - [ ] more than one upstream (route by model prefix?)
 - [ ] cached tokens are priced as normal input tokens
 - [ ] price history with effective dates, so recalc doesn't reprice old months with new prices
